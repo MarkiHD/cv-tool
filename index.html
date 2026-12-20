@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cv-tool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/vue@3.4.38/dist/vue.global.prod.js"></script>
+<style>
+:root {
+  --paper:#FFFFFF; --ink:#10161F; --ink-soft:#4E5967; --ink-faint:#8A94A2;
+  --rule:#DCE2EA; --panel:#F4F6F9; --accent:#1554C8;
+  --lvl1:#E3ECFB; --lvl1t:#2F5490;
+  --lvl2:#A9C6F2; --lvl2t:#0E2B55;
+  --lvl3:#1554C8; --lvl3t:#FFFFFF;
+}
+[v-cloak] { display:none; }
+
+/* ---------- App / Editor ---------- */
+html, body { height:100%; margin:0; }
+body { font:13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color:#222; background:#fff; }
+.app { display:flex; height:100vh; }
+.editor { flex:0 0 380px; width:380px; overflow-y:auto; background:#eef0f3;
+  border-right:1px solid #d3d7dd; padding:10px 10px 40px; box-sizing:border-box; }
+.editor * { box-sizing:border-box; }
+.toolbar { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:10px; }
+.editor button, .editor .btn { font:inherit; font-size:12px; padding:2px 8px; border:1px solid #c3c8cf;
+  background:#fff; border-radius:3px; cursor:pointer; color:#222; line-height:1.5; }
+.editor button:hover, .editor .btn:hover { background:#f6f7f9; border-color:#a9afb8; }
+.editor button.ic { padding:0 6px; min-width:22px; }
+.editor button.danger:hover { color:#b3261e; border-color:#d9a5a1; }
+.box { background:#fff; border:1px solid #d8dce1; border-radius:4px; margin-bottom:8px; padding:0 8px; }
+.box > summary { cursor:pointer; padding:6px 0; font-weight:600; font-size:12.5px; }
+.box[open] > summary { border-bottom:1px solid #eceef1; margin-bottom:8px; }
+.box[open] { padding-bottom:8px; }
+.muted { color:#888; font-weight:400; font-size:11.5px; }
+.fld { margin-bottom:6px; }
+.fld > label, .sub { display:block; font-size:11px; color:#666; margin-bottom:2px; }
+.sub { margin-top:8px; font-weight:600; }
+.editor input[type=text], .editor input:not([type]), .editor textarea, .editor select {
+  width:100%; font:inherit; font-size:12.5px; padding:3px 5px; border:1px solid #c9cdd3;
+  border-radius:3px; background:#fff; }
+.editor textarea { resize:vertical; }
+.row { display:flex; gap:4px; align-items:center; margin-bottom:4px; }
+.row > .grow { flex:1 1 auto; min-width:0; }
+.row > .w30 { flex:0 0 30%; }
+.row > .w25 { flex:0 0 25%; }
+.card { border:1px solid #e3e6ea; border-radius:3px; padding:6px; margin-bottom:6px; background:#fafbfc; }
+.card-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;
+  font-size:11px; color:#666; }
+.secs-head { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:#666; margin:14px 0 6px; }
+.photo-row { display:flex; gap:8px; align-items:flex-start; }
+.photo-row img { width:46px; height:59px; object-fit:cover; border:1px solid #ccc; }
+.chips { display:inline-flex; gap:3px; }
+.chip { width:20px; height:18px; padding:0 !important; border-radius:3px !important;
+  border:2px solid transparent !important; }
+.chip.on { border-color:#10161F !important; }
+.chip.l1 { background:var(--lvl1) !important; } .chip.l2 { background:var(--lvl2) !important; }
+.chip.l3 { background:var(--lvl3) !important; }
+.warn { color:#b3261e; font-size:11.5px; margin-bottom:8px; }
+.editor button.primary { background:#1554C8; border-color:#1554C8; color:#fff; }
+.editor button.primary:hover { background:#1048ad; }
+.editor button:disabled { opacity:.45; cursor:default; }
+.savestate { font-size:11.5px; color:#666; margin:-4px 0 10px; }
+.savestate.s-ok { color:#1b7a36; } .savestate.s-err { color:#b3261e; } .savestate.s-pend { color:#8a6d1f; }
+
+/* ---------- Preview ---------- */
+.preview { flex:1 1 auto; overflow:auto; background:#b8bcc2; }
+.checks { position:sticky; top:0; z-index:2; display:flex; flex-wrap:wrap; gap:6px 20px; align-items:baseline;
+  padding:8px 16px; background:#f7f8f9; border-bottom:1px solid #c8ccd2; font-size:12.5px; }
+.ok { color:#1b7a36; font-weight:600; }
+.bad { color:#b3261e; font-weight:600; }
+.page { position:relative; width:210mm; min-height:297mm; margin:18px auto 40px; background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.18), 0 6px 18px rgba(0,0,0,.14); padding:8mm 11mm 6mm 11mm; box-sizing:border-box; }
+.pagebreak { position:absolute; left:0; right:0; top:291mm; border-top:1px dashed #d98c86; pointer-events:none; }
+.pagebreak span { position:absolute; right:2mm; top:1mm; font:10px system-ui, sans-serif; color:#c0675f; }
+
+/* ---------- CV (scoped) ---------- */
+.cv { display:flow-root; font-family:'IBM Plex Sans', Calibri, sans-serif; font-size:8.1pt; line-height:1.29;
+  color:var(--ink); background:var(--paper); -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+.cv * { box-sizing:border-box; margin:0; padding:0; }
+
+.cv .masthead { display:flex; justify-content:space-between; align-items:flex-start;
+  gap:6mm; padding-bottom:2.6mm; border-bottom:1.6pt solid var(--ink); }
+.cv .eyebrow { font-size:7pt; font-weight:600; letter-spacing:.20em; text-transform:uppercase;
+  color:var(--accent); margin-bottom:1.8mm; }
+.cv h1 { font-size:20pt; font-weight:600; letter-spacing:-.022em; line-height:1.02; margin-bottom:1.3mm; }
+.cv .role { font-size:9pt; font-weight:500; color:var(--ink-soft); margin-bottom:2.3mm; white-space:pre-line; }
+.cv .contact { list-style:none; display:flex; flex-wrap:wrap; gap:.9mm 3.6mm; }
+.cv .contact li { font-size:7.7pt; color:var(--ink-soft); white-space:nowrap; letter-spacing:.005em; }
+.cv .contact li b { font-weight:600; color:var(--ink-faint); }
+.cv .portrait { flex:0 0 23mm; }
+.cv .portrait img { width:23mm; height:29.5mm; object-fit:cover; display:block;
+  border-radius:2px; border:1px solid var(--rule); }
+
+.cv section { margin-bottom:3.3mm; }
+.cv .rail { margin-top:2.2mm; padding:2mm 3.2mm 1.8mm; background:var(--panel);
+  border-left:2.2pt solid var(--accent); border-radius:1px; }
+.cv .rail-head { display:flex; justify-content:space-between; align-items:baseline; gap:5mm; margin-bottom:2.4mm; }
+.cv .rail-head .lbl { font-size:7pt; font-weight:600; letter-spacing:.18em; text-transform:uppercase; color:var(--ink-faint); }
+.cv .rail-head .claim { font-size:8.9pt; font-weight:600; color:var(--accent); white-space:nowrap; }
+.cv .track { position:relative; height:3.4pt; background:#D6DDE7; border-radius:2pt; }
+.cv .track .done { position:absolute; left:0; top:0; height:100%; background:var(--accent); border-radius:2pt; }
+.cv .track .now { position:absolute; top:-2.6pt; width:8.6pt; height:8.6pt; margin-left:-4.3pt;
+  background:var(--paper); border:2.2pt solid var(--accent); border-radius:50%; }
+.cv .track .end { position:absolute; right:0; top:-2.2pt; width:7.8pt; height:7.8pt;
+  background:var(--lvl1); border:1.6pt solid var(--accent); border-radius:1px; }
+.cv .ticks { display:flex; justify-content:space-between; margin-top:1.7mm; }
+.cv .ticks div { font-size:7pt; color:var(--ink-soft); text-align:center; }
+.cv .ticks div:first-child { text-align:left; }
+.cv .ticks div:last-child { text-align:right; }
+.cv .ticks strong { display:block; font-weight:600; color:var(--ink); }
+
+.cv .body { display:flex; gap:6.5mm; margin-top:3mm; }
+.cv .col-main { flex:1 1 auto; min-width:0; }
+.cv .col-side { flex:0 0 51mm; }
+.cv .col-main > section:last-child, .cv .col-side > section:last-child { margin-bottom:0; }
+.cv h2 { font-size:7.2pt; font-weight:600; letter-spacing:.19em; text-transform:uppercase;
+  color:var(--ink); padding-bottom:1.1mm; margin-bottom:2.1mm; border-bottom:1px solid var(--rule); }
+
+.cv .entry { margin-bottom:2.7mm; }
+.cv .entry:last-child { margin-bottom:0; }
+.cv .entry-top { display:flex; justify-content:space-between; align-items:baseline; gap:4mm; }
+.cv .entry-top h3 { flex:1 1 auto; }
+.cv .entry-top .period { flex:0 0 auto; }
+.cv .entry h3 { font-size:9pt; font-weight:600; letter-spacing:-.014em; }
+.cv .period { font-size:7.5pt; font-weight:600; color:var(--accent); white-space:nowrap; }
+.cv .org { font-size:8pt; color:var(--ink-soft); margin:.2mm 0 1.3mm; }
+.cv .org span { color:var(--ink-faint); }
+.cv ul.dots { list-style:none; }
+.cv ul.dots li { position:relative; padding-left:3mm; margin-bottom:.5mm; color:var(--ink-soft); }
+.cv ul.dots li::before { content:""; position:absolute; left:0; top:1.45mm;
+  width:1.3mm; height:1.3mm; background:var(--accent); border-radius:50%; }
+.cv ul.dots li b { color:var(--ink); font-weight:600; }
+
+.cv .legend { display:flex; flex-wrap:wrap; gap:.8mm 2mm; margin-bottom:2.2mm; }
+.cv .legend span { display:inline-flex; align-items:center; font-size:6.5pt; color:var(--ink-soft); }
+.cv .legend i { width:2.4mm; height:2.4mm; border-radius:1px; margin-right:1mm; display:inline-block; }
+.cv .skillgroup { margin-bottom:1.8mm; }
+.cv .skillgroup:last-child { margin-bottom:0; }
+.cv .skillgroup p { font-size:6.9pt; font-weight:600; letter-spacing:.12em; text-transform:uppercase;
+  color:var(--ink-faint); margin-bottom:1.2mm; }
+.cv .tags { display:flex; flex-wrap:wrap; gap:1.1mm; }
+.cv .tag { font-size:7.4pt; font-weight:500; padding:.45mm 1.5mm; border-radius:2px; border:0; }
+.cv .l1 { background:var(--lvl1); color:var(--lvl1t); }
+.cv .l2 { background:var(--lvl2); color:var(--lvl2t); }
+.cv .l3 { background:var(--lvl3); color:var(--lvl3t); }
+
+.cv .lang { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:1.2mm; }
+.cv .lang b { font-size:8.2pt; font-weight:600; }
+.cv .lang span { font-size:6.9pt; color:var(--ink-soft); }
+
+/* ---------- Print ---------- */
+/* Die Raender (8/11/6/11 mm) stecken im Blatt selbst, nicht in @page.
+   So sieht das PDF gleich aus, egal was im Druckdialog bei "Raender" eingestellt ist,
+   und der Browser hat keinen Platz fuer Kopf- und Fusszeilen. */
+@page { size:A4; margin:0; }
+@media print {
+  html, body { width:210mm; height:auto; margin:0; padding:0; background:#fff; overflow:visible; }
+  .app { display:block; height:auto; }
+  .editor, .checks, .pagebreak { display:none !important; }
+  .preview { overflow:visible; background:#fff; }
+  .page { width:210mm; height:296mm; min-height:0; margin:0; padding:8mm 11mm 6mm 11mm;
+    box-shadow:none; overflow:hidden; break-after:avoid; }
+  /* Zu langer Inhalt wird proportional verkleinert statt auf eine zweite Seite zu laufen */
+  .cv { width:calc(188mm / var(--fit, 1)); transform:scale(var(--fit, 1)); transform-origin:0 0; }
+  .cv .entry, .cv ul.dots li, .cv .skillgroup, .cv .rail { break-inside:avoid; }
+}
+</style>
+</head>
+<body>
+<div id="app" class="app" v-cloak>
+
+  <!-- ================= Editor ================= -->
+  <div class="editor">
+    <div class="toolbar">
+      <button class="primary" @click="saveNow" :disabled="!serverMode" :title="serverMode ? 'Speichert nach lebenslauf.json (Strg+S)' : 'Nur verfuegbar, wenn das Tool ueber start.cmd / node server.js laeuft'">Speichern</button>
+      <button @click="printPdf">PDF drucken</button>
+      <button @click="exportJson">JSON exportieren</button>
+      <label class="btn">JSON importieren<input type="file" accept=".json,application/json" hidden @change="importJson"></label>
+      <button class="danger" @click="resetData">Zur&uuml;cksetzen</button>
+    </div>
+    <div class="savestate" :class="saveClass">{{ saveText }}</div>
+    <div class="warn" v-if="saveError">{{ saveError }}</div>
+
+    <details class="box" open>
+      <summary>Kopfbereich</summary>
+      <div class="fld"><label>&Uuml;berzeile</label><input v-model="d.header.eyebrow"></div>
+      <div class="fld"><label>Name</label><input v-model="d.header.name"></div>
+      <div class="fld"><label>Rolle (Zeilenumbruch erlaubt)</label><textarea rows="3" v-model="d.header.role"></textarea></div>
+      <div class="fld">
+        <label>Foto</label>
+        <div class="photo-row">
+          <img v-if="d.header.photo" :src="d.header.photo" alt="">
+          <div>
+            <label class="btn">Foto w&auml;hlen<input type="file" accept="image/*" hidden @change="loadPhoto"></label>
+            <button v-if="d.header.photo" class="danger" @click="d.header.photo=''">Entfernen</button>
+          </div>
+        </div>
+      </div>
+      <span class="sub">Kontakt</span>
+      <div class="row" v-for="(c,ci) in d.header.contact" :key="ci">
+        <input class="w30" v-model="c.label" placeholder="Bezeichnung">
+        <input class="grow" v-model="c.value" placeholder="Wert">
+        <button class="ic" title="Nach oben" @click="move(d.header.contact,ci,-1)">&uarr;</button>
+        <button class="ic" title="Nach unten" @click="move(d.header.contact,ci,1)">&darr;</button>
+        <button class="ic danger" title="Entfernen" @click="d.header.contact.splice(ci,1)">&times;</button>
+      </div>
+      <button @click="d.header.contact.push({label:'',value:''})">Kontaktzeile hinzuf&uuml;gen</button>
+    </details>
+
+    <details class="box">
+      <summary>Zeitstrahl <span class="muted">{{ d.timeline.show ? 'sichtbar' : 'ausgeblendet' }}</span></summary>
+      <div class="fld"><label><input type="checkbox" v-model="d.timeline.show"> Zeitstrahl anzeigen</label></div>
+      <div class="fld"><label>Bezeichnung</label><input v-model="d.timeline.label"></div>
+      <div class="fld"><label>Aussage</label><input v-model="d.timeline.claim"></div>
+      <div class="fld">
+        <label>Fortschritt: {{ d.timeline.progress }} %</label>
+        <input type="range" min="0" max="100" step="1" v-model.number="d.timeline.progress" style="width:100%">
+      </div>
+      <span class="sub">Markierungen</span>
+      <div class="row" v-for="(t,ti) in d.timeline.ticks" :key="ti">
+        <input class="w25" v-model="t.date" placeholder="Datum">
+        <input class="grow" v-model="t.text" placeholder="Text">
+        <button class="ic" title="Nach oben" @click="move(d.timeline.ticks,ti,-1)">&uarr;</button>
+        <button class="ic" title="Nach unten" @click="move(d.timeline.ticks,ti,1)">&darr;</button>
+        <button class="ic danger" title="Entfernen" @click="d.timeline.ticks.splice(ti,1)">&times;</button>
+      </div>
+      <button @click="d.timeline.ticks.push({date:'',text:''})">Markierung hinzuf&uuml;gen</button>
+    </details>
+
+    <div class="secs-head">Abschnitte</div>
+
+    <details class="box" v-for="(s,si) in d.sections" :key="s.id">
+      <summary>{{ s.title || '(ohne Titel)' }}
+        <span class="muted">&middot; {{ typeNames[s.type] }} &middot; {{ s.column==='main' ? 'Hauptspalte' : 'Seitenspalte' }}</span>
+      </summary>
+      <div class="row">
+        <input class="grow" v-model="s.title" placeholder="Titel">
+        <select v-model="s.column" style="width:auto">
+          <option value="main">Hauptspalte</option>
+          <option value="side">Seitenspalte</option>
+        </select>
+        <button class="ic" title="Nach oben" @click="move(d.sections,si,-1)">&uarr;</button>
+        <button class="ic" title="Nach unten" @click="move(d.sections,si,1)">&darr;</button>
+        <button class="ic danger" title="Abschnitt entfernen" @click="removeSection(si)">&times;</button>
+      </div>
+
+      <!-- Eintraege -->
+      <template v-if="s.type==='entries'">
+        <div class="card" v-for="(e,ei) in s.entries" :key="ei">
+          <div class="card-head">
+            <span>Eintrag {{ ei+1 }}</span>
+            <span>
+              <button class="ic" title="Nach oben" @click="move(s.entries,ei,-1)">&uarr;</button>
+              <button class="ic" title="Nach unten" @click="move(s.entries,ei,1)">&darr;</button>
+              <button class="ic danger" title="Eintrag entfernen" @click="removeEntry(s,ei)">&times;</button>
+            </span>
+          </div>
+          <div class="fld"><label>Titel</label><input v-model="e.title"></div>
+          <div class="row">
+            <div class="grow"><label class="muted">Zeitraum</label><input v-model="e.period"></div>
+          </div>
+          <div class="fld"><label>Organisation</label><input v-model="e.org"></div>
+          <div class="fld"><label>Zusatz (grau, nach Mittelpunkt)</label><input v-model="e.orgMuted"></div>
+          <span class="sub">Stichpunkte <span class="muted">(**fett** m&ouml;glich)</span></span>
+          <div class="row" v-for="(b,bi) in e.bullets" :key="bi" style="align-items:flex-start">
+            <textarea class="grow" rows="2" v-model="e.bullets[bi]"></textarea>
+            <div style="display:flex;flex-direction:column;gap:2px">
+              <button class="ic" title="Nach oben" @click="move(e.bullets,bi,-1)">&uarr;</button>
+              <button class="ic" title="Nach unten" @click="move(e.bullets,bi,1)">&darr;</button>
+              <button class="ic danger" title="Entfernen" @click="e.bullets.splice(bi,1)">&times;</button>
+            </div>
+          </div>
+          <button @click="e.bullets.push('')">Stichpunkt hinzuf&uuml;gen</button>
+        </div>
+        <button @click="s.entries.push({title:'',period:'',org:'',orgMuted:'',bullets:[]})">Eintrag hinzuf&uuml;gen</button>
+      </template>
+
+      <!-- Kenntnisse -->
+      <template v-if="s.type==='skills'">
+        <div class="card" v-for="(g,gi) in s.groups" :key="gi">
+          <div class="row">
+            <input class="grow" v-model="g.name" placeholder="Gruppenname">
+            <button class="ic" title="Nach oben" @click="move(s.groups,gi,-1)">&uarr;</button>
+            <button class="ic" title="Nach unten" @click="move(s.groups,gi,1)">&darr;</button>
+            <button class="ic danger" title="Gruppe entfernen" @click="s.groups.splice(gi,1)">&times;</button>
+          </div>
+          <div class="row" v-for="(sk,skIdx) in g.skills" :key="skIdx">
+            <input class="grow" v-model="sk.name" placeholder="Kenntnis">
+            <span class="chips">
+              <button v-for="l in [1,2,3]" :key="l" class="chip" :class="['l'+l, {on: sk.level===l}]"
+                :title="levelNames[l]" @click="sk.level=l"></button>
+            </span>
+            <button class="ic" title="Nach oben" @click="move(g.skills,skIdx,-1)">&uarr;</button>
+            <button class="ic" title="Nach unten" @click="move(g.skills,skIdx,1)">&darr;</button>
+            <button class="ic danger" title="Entfernen" @click="g.skills.splice(skIdx,1)">&times;</button>
+          </div>
+          <button @click="g.skills.push({name:'',level:2})">Kenntnis hinzuf&uuml;gen</button>
+        </div>
+        <button @click="s.groups.push({name:'',skills:[]})">Gruppe hinzuf&uuml;gen</button>
+      </template>
+
+      <!-- Sprachen -->
+      <template v-if="s.type==='languages'">
+        <div class="row" v-for="(it,ii) in s.items" :key="ii">
+          <input class="grow" v-model="it.name" placeholder="Sprache">
+          <input class="grow" v-model="it.note" placeholder="Niveau">
+          <button class="ic" title="Nach oben" @click="move(s.items,ii,-1)">&uarr;</button>
+          <button class="ic" title="Nach unten" @click="move(s.items,ii,1)">&darr;</button>
+          <button class="ic danger" title="Entfernen" @click="s.items.splice(ii,1)">&times;</button>
+        </div>
+        <button @click="s.items.push({name:'',note:''})">Sprache hinzuf&uuml;gen</button>
+      </template>
+    </details>
+
+    <div class="row" style="margin-top:6px">
+      <select v-model="newType" class="grow">
+        <option value="entries">Eintr&auml;ge (z. B. Berufserfahrung)</option>
+        <option value="skills">Kenntnisse</option>
+        <option value="languages">Sprachen</option>
+      </select>
+      <button @click="addSection">Abschnitt hinzuf&uuml;gen</button>
+    </div>
+  </div>
+
+  <!-- ================= Vorschau ================= -->
+  <div class="preview">
+    <div class="checks">
+      <span v-if="overflowMm > 0"><span class="bad">ca. {{ Math.ceil(overflowMm) }} mm zu viel</span>
+        <span class="muted">(PDF wird auf {{ Math.floor(fitScale * 100) }} % verkleinert)</span></span>
+      <span v-else><span class="ok">Passt auf eine Seite</span>
+        <span class="muted">(noch ca. {{ Math.floor(-overflowMm) }} mm frei)</span></span>
+      <span v-if="missingSkills.length" class="bad">Nicht im Text belegt: {{ missingSkills.join(', ') }}</span>
+      <span v-else class="ok">Alle Kenntnisse im Text belegt</span>
+    </div>
+
+    <div class="page">
+      <div class="cv" ref="cv" :style="{'--fit': fitScale}">
+        <header class="masthead">
+          <div>
+            <p class="eyebrow" v-if="d.header.eyebrow">{{ d.header.eyebrow }}</p>
+            <h1>{{ d.header.name }}</h1>
+            <p class="role" v-if="d.header.role">{{ d.header.role }}</p>
+            <ul class="contact">
+              <li v-for="(c,ci) in d.header.contact" :key="ci"><b>{{ c.label }}</b>&nbsp; {{ c.value }}</li>
+            </ul>
+          </div>
+          <figure class="portrait" v-if="d.header.photo"><img :src="d.header.photo" alt="Portrait"></figure>
+        </header>
+
+        <section class="rail" v-if="d.timeline.show">
+          <div class="rail-head">
+            <span class="lbl">{{ d.timeline.label }}</span>
+            <span class="claim">{{ d.timeline.claim }}</span>
+          </div>
+          <div class="track">
+            <div class="done" :style="{width: progress + '%'}"></div>
+            <div class="now" :style="{left: progress + '%'}"></div>
+            <div class="end"></div>
+          </div>
+          <div class="ticks">
+            <div v-for="(t,ti) in d.timeline.ticks" :key="ti"><strong>{{ t.date }}</strong>{{ t.text }}</div>
+          </div>
+        </section>
+
+        <div class="body">
+          <div v-for="col in columns" :key="col.cls" :class="col.cls" v-show="col.sections.length">
+            <section v-for="s in col.sections" :key="s.id">
+              <h2>{{ s.title }}</h2>
+
+              <template v-if="s.type==='entries'">
+                <div class="entry" v-for="(e,ei) in s.entries" :key="ei">
+                  <div class="entry-top">
+                    <h3>{{ e.title }}</h3>
+                    <span class="period" v-if="e.period">{{ e.period }}</span>
+                  </div>
+                  <p class="org" v-if="e.org || e.orgMuted">{{ e.org }}<span v-if="e.orgMuted"> &middot; {{ e.orgMuted }}</span></p>
+                  <ul class="dots" v-if="e.bullets.length">
+                    <li v-for="(b,bi) in e.bullets" :key="bi" v-html="md(b)"></li>
+                  </ul>
+                </div>
+              </template>
+
+              <template v-if="s.type==='skills'">
+                <div class="legend">
+                  <span v-for="l in [1,2,3]" :key="l"><i :class="'l'+l"></i>{{ levelNames[l] }}</span>
+                </div>
+                <div class="skillgroup" v-for="(g,gi) in s.groups" :key="gi">
+                  <p>{{ g.name }}</p>
+                  <div class="tags">
+                    <span v-for="(sk,skIdx) in g.skills" :key="skIdx" class="tag" :class="'l'+sk.level">{{ sk.name }}</span>
+                  </div>
+                </div>
+              </template>
+
+              <template v-if="s.type==='languages'">
+                <div class="lang" v-for="(it,ii) in s.items" :key="ii"><b>{{ it.name }}</b><span>{{ it.note }}</span></div>
+              </template>
+            </section>
+          </div>
+        </div>
+      </div>
+      <div class="pagebreak"><span>Seitenende</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'cv-tool-data';
+const USABLE_MM = 297 - 8 - 6;   // A4 minus oberer und unterer Druckrand
+const PX_PER_MM = 96 / 25.4;
+
+const DEFAULTS = {
+  header: {
+    eyebrow: 'Lebenslauf',
+    name: 'Max Mustermann',
+    role: 'Fachinformatiker für Anwendungsentwicklung\nSoftwareentwicklung · Datenbanken · Webanwendungen',
+    photo: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 300"><rect width="240" height="300" fill="#E3ECFB"/><circle cx="120" cy="118" r="52" fill="#A9C6F2"/><path d="M28 300c6-70 46-104 92-104s86 34 92 104z" fill="#A9C6F2"/></svg>'),
+    contact: [
+      { label: 'Anschrift', value: 'Musterstraße 1, 12345 Musterstadt' },
+      { label: 'Telefon', value: '+49 123 4567890' },
+      { label: 'E-Mail', value: 'max.mustermann@example.com' },
+      { label: 'Geboren', value: '01.01.2000 in Musterstadt' },
+      { label: 'LinkedIn', value: 'linkedin.com/in/max-mustermann' },
+      { label: 'GitHub', value: 'github.com/max-mustermann' }
+    ]
+  },
+  timeline: {
+    show: true,
+    label: 'Ausbildungsstand',
+    claim: 'Voraussichtlicher Abschluss: Sommer 2027',
+    progress: 70,
+    ticks: [
+      { date: '09/2024', text: 'Ausbildungsbeginn' },
+      { date: '12/2026', text: 'aktuell, 3. Lehrjahr' },
+      { date: '07/2027', text: 'IHK-Abschlussprüfung' }
+    ]
+  },
+  sections: [
+    {
+      id: 'exp', title: 'Berufserfahrung', column: 'main', type: 'entries',
+      entries: [
+        {
+          title: 'Auszubildender zum Fachinformatiker für Anwendungsentwicklung',
+          period: '09/2024 bis heute',
+          org: 'Beispiel Software GmbH, Musterstadt',
+          orgMuted: 'Vollzeit, vor Ort',
+          bullets: [
+            'Entwicklung von Webanwendungen im Team: Frontend mit **Vue.js** und **JavaScript**, Backend mit **PHP**',
+            'Entwurf und Pflege relationaler Datenbanken: Datenmodellierung und **SQL**-Abfragen in **MariaDB**',
+            'Mitarbeit an einem internen Buchungstool für Besprechungsräume',
+            'Projektarbeit nach **Scrum** mit Sprints, Plannings und Reviews, Ticketing in **Jira**',
+            'Versionierung mit **Git**, Entwicklung unter **Linux**'
+          ]
+        },
+        {
+          title: 'Werkstudent IT-Support',
+          period: '03/2023 bis 08/2024',
+          org: 'Muster IT-Service KG, Musterstadt',
+          orgMuted: 'Teilzeit',
+          bullets: [
+            '**IT-Support** im 1st Level: Fehleranalyse, Störungsbehebung und Dokumentation',
+            'Einrichtung neuer Arbeitsplatzrechner unter **Windows 11**',
+            'Benutzerverwaltung in **Active Directory**'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'proj', title: 'Projekte', column: 'main', type: 'entries',
+      entries: [
+        {
+          title: 'Vereinsverwaltung als Webanwendung',
+          period: '2025',
+          org: 'Privates Projekt',
+          orgMuted: 'Open Source',
+          bullets: [
+            'Mitglieder- und Beitragsverwaltung für einen Sportverein mit **Vue.js** und **Node.js**',
+            'Datenhaltung in **MariaDB**, Betrieb auf einem **Linux**-Server mit **Docker**'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'edu', title: 'Bildungsweg', column: 'main', type: 'entries',
+      entries: [
+        {
+          title: 'Berufsschule Musterstadt, Fachinformatik',
+          period: '09/2024 bis 07/2027',
+          org: 'Berufsschule zur Ausbildung, Musterstadt',
+          orgMuted: '',
+          bullets: [
+            'Schwerpunkte: IT-Systeme, Netzwerktechnik, Datenbanken, Programmierung mit **Python**'
+          ]
+        },
+        {
+          title: 'Fachoberschule Musterstadt',
+          period: '09/2021 bis 07/2023',
+          org: 'Fachhochschulreife, Fachrichtung Technik',
+          orgMuted: '',
+          bullets: []
+        }
+      ]
+    },
+    {
+      id: 'skills', title: 'Kenntnisse', column: 'side', type: 'skills',
+      groups: [
+        { name: 'Programmierung & Web', skills: [
+          { name: 'Vue.js', level: 3 }, { name: 'PHP', level: 3 }, { name: 'JavaScript', level: 3 },
+          { name: 'Node.js', level: 2 }, { name: 'Python', level: 2 }, { name: 'C#', level: 1 } ] },
+        { name: 'Datenbanken', skills: [
+          { name: 'SQL', level: 3 }, { name: 'MariaDB', level: 2 }, { name: 'Datenmodellierung', level: 2 } ] },
+        { name: 'Systemadministration', skills: [
+          { name: 'Windows 11', level: 3 }, { name: 'Active Directory', level: 2 },
+          { name: 'Linux', level: 2 }, { name: 'Docker', level: 1 } ] },
+        { name: 'Methoden & Werkzeuge', skills: [
+          { name: 'Scrum', level: 3 }, { name: 'Jira', level: 2 }, { name: 'Git', level: 3 },
+          { name: 'IT-Support', level: 3 } ] }
+      ]
+    },
+    {
+      id: 'lang', title: 'Sprachen', column: 'side', type: 'languages',
+      items: [
+        { name: 'Deutsch', note: 'Muttersprache' },
+        { name: 'Englisch', note: 'fließend (C1)' }
+      ]
+    }
+  ]
+};
+
+const clone = o => JSON.parse(JSON.stringify(o));
+const uid = () => 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const arr = v => Array.isArray(v) ? v : [];
+const str = v => (v == null ? '' : String(v));
+
+// Bringt importierte oder gespeicherte Daten in eine sichere Form
+function normalize(x) {
+  if (!x || typeof x !== 'object' || !x.header || !Array.isArray(x.sections)) {
+    throw new Error('Unbekanntes Format: "header" und "sections" fehlen.');
+  }
+  const d = clone(DEFAULTS);
+  const h = x.header, t = x.timeline || {};
+  return {
+    header: {
+      eyebrow: str(h.eyebrow), name: str(h.name), role: str(h.role), photo: str(h.photo),
+      contact: arr(h.contact).map(c => ({ label: str(c.label), value: str(c.value) }))
+    },
+    timeline: {
+      show: t.show !== undefined ? !!t.show : d.timeline.show,
+      label: str(t.label ?? d.timeline.label), claim: str(t.claim ?? d.timeline.claim),
+      progress: Math.min(100, Math.max(0, Number(t.progress ?? d.timeline.progress) || 0)),
+      ticks: arr(t.ticks ?? d.timeline.ticks).map(k => ({ date: str(k.date), text: str(k.text) }))
+    },
+    sections: x.sections.map(s => {
+      const base = { id: str(s.id) || uid(), title: str(s.title), column: s.column === 'side' ? 'side' : 'main', type: s.type };
+      if (s.type === 'skills') return { ...base, groups: arr(s.groups).map(g => ({
+        name: str(g.name), skills: arr(g.skills).map(k => ({ name: str(k.name), level: [1, 2, 3].includes(+k.level) ? +k.level : 2 })) })) };
+      if (s.type === 'languages') return { ...base, items: arr(s.items).map(i => ({ name: str(i.name), note: str(i.note) })) };
+      return { ...base, type: 'entries', entries: arr(s.entries).map(e => ({
+        title: str(e.title), period: str(e.period), org: str(e.org), orgMuted: str(e.orgMuted),
+        bullets: arr(e.bullets).map(str) })) };
+    })
+  };
+}
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return normalize(JSON.parse(raw));
+  } catch (e) { /* defekte Daten: Standard verwenden */ }
+  return clone(DEFAULTS);
+}
+
+const escapeHtml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+Vue.createApp({
+  data() {
+    return {
+      d: loadData(),
+      contentMm: 0,
+      newType: 'entries',
+      saveError: '',
+      serverMode: location.protocol.startsWith('http'),
+      loaded: !location.protocol.startsWith('http'),
+      saveStatus: 'idle',   // idle | pending | saving | ok | error
+      savedAt: null,
+      lastSavedJson: '',
+      saveTimer: null,
+      typeNames: { entries: 'Einträge', skills: 'Kenntnisse', languages: 'Sprachen' },
+      levelNames: { 1: 'Grundkenntnisse', 2: 'Fortgeschritten', 3: 'Sehr gut' }
+    };
+  },
+  computed: {
+    progress() { return Math.min(100, Math.max(0, Number(this.d.timeline.progress) || 0)); },
+    mainSections() { return this.d.sections.filter(s => s.column === 'main'); },
+    sideSections() { return this.d.sections.filter(s => s.column === 'side'); },
+    columns() {
+      return [{ cls: 'col-main', sections: this.mainSections }, { cls: 'col-side', sections: this.sideSections }];
+    },
+    overflowMm() { return this.contentMm - USABLE_MM; },
+    fitScale() { return this.overflowMm > 0 ? Math.floor(USABLE_MM / this.contentMm * 1000) / 1000 : 1; },
+    saveText() {
+      if (!this.serverMode) return 'Nur im Browser gesichert. Mit start.cmd starten, um in lebenslauf.json zu speichern.';
+      const t = this.savedAt ? this.savedAt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+      return {
+        idle: 'Geladen aus lebenslauf.json',
+        pending: 'Ungespeicherte Änderungen ...',
+        saving: 'Speichert ...',
+        ok: 'Gespeichert in lebenslauf.json um ' + t,
+        error: 'Speichern fehlgeschlagen. Läuft server.js noch?'
+      }[this.saveStatus];
+    },
+    saveClass() {
+      return { ok: 's-ok', error: 's-err', pending: 's-pend', saving: 's-pend' }[this.saveStatus] || '';
+    },
+    mainText() {
+      const parts = [];
+      for (const s of this.mainSections) {
+        parts.push(s.title);
+        if (s.type === 'entries') s.entries.forEach(e => parts.push(e.title, e.period, e.org, e.orgMuted, ...e.bullets));
+        if (s.type === 'skills') s.groups.forEach(g => parts.push(g.name, ...g.skills.map(k => k.name)));
+        if (s.type === 'languages') s.items.forEach(i => parts.push(i.name, i.note));
+      }
+      return parts.join('\n').replace(/\*\*/g, '');
+    },
+    missingSkills() {
+      const names = [];
+      for (const s of this.sideSections) {
+        if (s.type !== 'skills') continue;
+        for (const g of s.groups) for (const k of g.skills) {
+          const n = k.name.trim();
+          if (n && !names.includes(n)) names.push(n);
+        }
+      }
+      const text = this.mainText;
+      // Treffer nur als eigenes Wort, damit z. B. "C" nicht in "Cloud" gefunden wird
+      return names.filter(n => !new RegExp('(?<![\\p{L}\\p{N}])' + escapeRe(n) + '(?![\\p{L}\\p{N}])', 'iu').test(text));
+    }
+  },
+  watch: {
+    d: {
+      deep: true,
+      handler(v) {
+        const json = JSON.stringify(v);
+        try { localStorage.setItem(STORAGE_KEY, json); this.saveError = ''; }
+        catch (e) { this.saveError = 'Speichern im Browser fehlgeschlagen. Bitte JSON exportieren.'; }
+        // Autosave in die Datei, kurz nach der letzten Eingabe
+        if (this.serverMode && this.loaded && json !== this.lastSavedJson) {
+          this.saveStatus = 'pending';
+          clearTimeout(this.saveTimer);
+          this.saveTimer = setTimeout(() => this.saveNow(), 700);
+        }
+      }
+    }
+  },
+  async created() {
+    if (!this.serverMode) return;
+    try {
+      const r = await fetch('lebenslauf.json', { cache: 'no-store' });
+      if (r.ok) {
+        const data = normalize(await r.json());
+        this.lastSavedJson = JSON.stringify(data);
+        this.d = data;
+      }
+    } catch (e) {
+      this.saveError = 'lebenslauf.json konnte nicht gelesen werden, Stand aus dem Browser wird verwendet.';
+    }
+    this.loaded = true;
+  },
+  mounted() {
+    window.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); this.saveNow(); }
+    });
+    window.addEventListener('beforeunload', e => {
+      if (this.saveStatus === 'pending' || this.saveStatus === 'saving' || this.saveStatus === 'error') {
+        if (this.serverMode) { e.preventDefault(); e.returnValue = ''; }
+      }
+    });
+    const measure = () => {
+      const el = this.$refs.cv;
+      if (window.matchMedia('print').matches) return;   // waehrend des Drucks nicht neu messen
+      if (el) this.contentMm = el.getBoundingClientRect().height / PX_PER_MM;
+    };
+    new ResizeObserver(measure).observe(this.$refs.cv);
+    if (document.fonts) document.fonts.ready.then(measure);
+    measure();
+  },
+  methods: {
+    async saveNow() {
+      if (!this.serverMode || !this.loaded) return;
+      clearTimeout(this.saveTimer);
+      const json = JSON.stringify(this.d);
+      this.saveStatus = 'saving';
+      try {
+        const r = await fetch('lebenslauf.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: json });
+        if (!r.ok) throw new Error(await r.text());
+        this.lastSavedJson = json;
+        this.savedAt = new Date();
+        // Falls waehrend des Speicherns weiter getippt wurde, gleich nachziehen
+        if (JSON.stringify(this.d) !== json) { this.saveStatus = 'pending'; this.saveTimer = setTimeout(() => this.saveNow(), 700); }
+        else this.saveStatus = 'ok';
+      } catch (e) {
+        this.saveStatus = 'error';
+      }
+    },
+    md(s) { return escapeHtml(str(s)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); },
+    move(list, i, dir) {
+      const j = i + dir;
+      if (j < 0 || j >= list.length) return;
+      const [item] = list.splice(i, 1);
+      list.splice(j, 0, item);
+    },
+    removeSection(i) {
+      const s = this.d.sections[i];
+      if (confirm('Abschnitt "' + (s.title || 'ohne Titel') + '" entfernen?')) this.d.sections.splice(i, 1);
+    },
+    removeEntry(s, i) {
+      if (confirm('Eintrag entfernen?')) s.entries.splice(i, 1);
+    },
+    addSection() {
+      const t = this.newType;
+      const s = { id: uid(), title: this.typeNames[t], column: t === 'entries' ? 'main' : 'side', type: t };
+      if (t === 'entries') s.entries = [{ title: '', period: '', org: '', orgMuted: '', bullets: [] }];
+      if (t === 'skills') s.groups = [{ name: '', skills: [] }];
+      if (t === 'languages') s.items = [{ name: '', note: '' }];
+      this.d.sections.push(s);
+    },
+    loadPhoto(ev) {
+      const f = ev.target.files[0];
+      ev.target.value = '';
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => { this.d.header.photo = r.result; };
+      r.readAsDataURL(f);
+    },
+    exportJson() {
+      const blob = new Blob([JSON.stringify(this.d, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'lebenslauf.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    },
+    importJson(ev) {
+      const f = ev.target.files[0];
+      ev.target.value = '';
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try { this.d = normalize(JSON.parse(r.result)); }
+        catch (e) { alert('Import fehlgeschlagen: ' + e.message); }
+      };
+      r.readAsText(f);
+    },
+    resetData() {
+      if (confirm('Alle Änderungen verwerfen und Standardinhalt wiederherstellen?')) this.d = clone(DEFAULTS);
+    },
+    printPdf() {
+      const old = document.title;
+      document.title = 'Lebenslauf ' + this.d.header.name;
+      window.print();
+      document.title = old;
+    }
+  }
+}).mount('#app');
+</script>
+</body>
+</html>

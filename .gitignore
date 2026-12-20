@@ -1,0 +1,5 @@
+# Personal data, stays local
+lebenslauf.json
+lebenslauf*.json
+*.tmp
+private/
